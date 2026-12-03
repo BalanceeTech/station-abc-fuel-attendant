@@ -6,3 +6,4 @@ dist
 .vercel
 data/orders.json
 *.zip
+scripts/.*
