@@ -1,0 +1,19 @@
+{
+  "name": "Station ABC",
+  "timezone": "Africa/Lagos",
+  "hours": { "open": "00:00", "close": "24:00", "label": "Open 24 hours" },
+  "limits": { "min_naira": 2000, "max_naira": 300000, "max_litres": 300 },
+  "payment_link_minutes": 30,
+  "products": [
+    { "code": "PMS", "name": "Petrol (PMS)", "price_per_litre": 1050, "available": true },
+    { "code": "AGO", "name": "Diesel (AGO)", "price_per_litre": 1380, "available": true }
+  ],
+  "pumps": [
+    { "number": 1, "product": "PMS", "open": true },
+    { "number": 2, "product": "PMS", "open": true },
+    { "number": 3, "product": "PMS", "open": true },
+    { "number": 4, "product": "PMS", "open": false },
+    { "number": 5, "product": "AGO", "open": true },
+    { "number": 6, "product": "AGO", "open": true }
+  ]
+}
