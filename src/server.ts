@@ -26,8 +26,19 @@ try {
   const message = redact(e instanceof Error ? e.message : String(e));
   console.error("Startup failed:", message);
   app = express();
+  // Names only, never values: tells you which variables this deployment can actually see.
+  const expected = ["DATABASE_URL", "PAYSTACK_SECRET_KEY", "MCP_AUTH_TOKEN", "ATTENDANT_TOKEN", "MOCK_PAYSTACK"];
+  const env = Object.fromEntries(expected.map((k) => [k, process.env[k] ? "set" : "missing"]));
+  // Catches near-misses like "PAYSTACK_SECRET_KEY " or "paystack_secret_key".
+  const similar = Object.keys(process.env).filter(
+    (k) => !expected.includes(k) && expected.some((e) => k.trim().toUpperCase() === e || k.toUpperCase().includes(e.split("_")[0])),
+  );
+  const deployment = {
+    vercel_env: process.env.VERCEL_ENV,
+    commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7),
+  };
   app.use((_req, res) => {
-    res.status(500).json({ ok: false, error: "STARTUP_FAILED", message });
+    res.status(500).json({ ok: false, error: "STARTUP_FAILED", message, env, similar_names: similar, deployment });
   });
 }
 
