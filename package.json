@@ -12,7 +12,8 @@
     "test:file": "tsx --test test/*.test.ts",
     "test:postgres": "TEST_STORE=postgres tsx --test test/*.test.ts",
     "db:migrate": "tsx --env-file=.env scripts/migrate.ts",
-    "smoke": "tsx --env-file=.env scripts/smoke.ts"
+    "smoke": "tsx --env-file=.env scripts/smoke.ts",
+    "chord:connect": "tsx --env-file=.env scripts/chord-connect.ts"
   },
   "description": "MCP tool server for Station ABC digital fuel attendant (Chord teammate)",
   "dependencies": {
