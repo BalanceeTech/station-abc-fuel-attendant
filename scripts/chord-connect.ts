@@ -7,8 +7,13 @@
  * and optionally CHORD_BASE_URL (default https://api.chordhq.xyz) and MCP_SERVER_URL
  * (default https://station-abc-fuel-attendant.vercel.app/mcp).
  *
- * Safe to re-run: reuses an already-registered server with the same URL.
- * The API key needs: teammate:read, teammate:update, mcp:create, mcp:read.
+ * Safe to re-run: reuses an already-registered server with the same URL and brings its
+ * identity binding up to date.
+ * The API key needs: teammate:read, teammate:update, mcp:create, mcp:read, mcp:manage.
+ *
+ * Identity: only the four order tools are bound to the verified customer
+ * ({{chord.sender_id}} → customer_id). A server-wide templated header would make Chord block
+ * EVERY tool (prices included) in chats without a verified sender, like the builder console.
  */
 const need = (k: string) => {
   const v = process.env[k]?.trim();
@@ -26,6 +31,11 @@ const teammate = need("CHORD_TEAMMATE_ID");
 const mcpToken = need("MCP_AUTH_TOKEN");
 const serverUrl = process.env.MCP_SERVER_URL ?? "https://station-abc-fuel-attendant.vercel.app/mcp";
 const SERVER_NAME = "Station ABC fuel";
+const ORDER_TOOLS = ["create_fuel_order", "verify_payment", "get_order_status", "cancel_order"];
+const IDENTITY = {
+  headers: {}, // no templated headers: see note above
+  argument_bindings: ORDER_TOOLS.map((tool) => ({ tool, argument: "customer_id", value: "{{chord.sender_id}}" })),
+};
 
 type Json = any; // Chord responses vary by endpoint; we read them defensively.
 
@@ -70,7 +80,14 @@ r = await api("GET", `/v1/workspaces/${encodeURIComponent(ws)}/mcp-servers`);
 if (r.status !== 200) fail("Listing MCP servers (is CHORD_WORKSPACE_ID right?)", r);
 let server = list(r.json).find((s: Json) => s.url === serverUrl);
 if (server) {
-  console.log(`✓ Already registered: ${server.id}. (Auth token can't be read back; if you rotated MCP_AUTH_TOKEN, delete it in Chord and re-run.)`);
+  console.log(`✓ Already registered: ${server.id}`);
+  r = await api("PUT", `/v1/workspaces/${encodeURIComponent(ws)}/mcp-servers/${server.id}`, {
+    ...IDENTITY,
+    auth_token: mcpToken, // re-send so a rotated MCP_AUTH_TOKEN is picked up
+    enabled: true,
+  });
+  if (r.status >= 300) fail("Updating the server's identity binding", r);
+  console.log("✓ Identity bound per order tool: customer_id ← {{chord.sender_id}}; templated headers removed");
 } else {
   r = await api("POST", `/v1/workspaces/${encodeURIComponent(ws)}/mcp-servers`, {
     name: SERVER_NAME,
@@ -79,8 +96,8 @@ if (server) {
     auth_type: "bearer",
     auth_token: mcpToken,
     enabled: true,
-    // Chord fills this per conversation; the model can't choose whose orders it touches.
-    headers: { "X-Customer-Phone": "{{chord.sender_id}}" },
+    // Chord fills customer_id per conversation; the model can't choose whose orders it touches.
+    ...IDENTITY,
   });
   if (r.status >= 300) fail("Registering the MCP server", r);
   server = r.json?.data ?? r.json;

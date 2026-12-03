@@ -44,9 +44,13 @@ cd skill && zip -r ../station-abc-fuel-attendant.zip station-abc-fuel-attendant 
 - **Payment is verified with Paystack, never trusted from the chat.** Screenshots don't
   unlock fuel; only `GET /transaction/verify` with `status=success` **and** the exact
   amount in NGN does. A paid-but-wrong-amount transaction goes to `needs_review` for staff.
-- **The customer's identity comes from Chord, not the model.** Chord injects the
-  WhatsApp number (`{{chord.sender_id}}`) as a header; in header mode the tools don't even
-  have a phone argument. Customers can only see, verify or cancel their own orders.
+- **The customer's identity comes from Chord, not the model.** The four order tools take a
+  `customer_id` that Chord fills from the verified conversation (`argument_bindings` →
+  `{{chord.sender_id}}`); Chord hides it from the model and drops anything the model sends.
+  Customers can only see, verify or cancel their own orders. Prices and quotes need no
+  identity, so they also work in Chord's builder console (which has no verified sender).
+  Phone-number ids are normalised (`+234 801…` = `0801…`); other ids, e.g. Chord Connect
+  pseudonyms, are kept exactly.
 - **Never keep money without giving fuel.** Cancelling checks Paystack first; a payment
   that lands after a cancel or after the price-lock expiry is still honoured.
 - **No duplicate orders.** A second "yes" (or an agent retry) returns the same open order.
@@ -151,45 +155,35 @@ Any other Node host works too: build `npm install && npm run build`, start `npm 
 
 ## Connect to Chord
 
+Put these in `.env` (never committed): `CHORD_API_KEY` (a key with MCP and teammate
+permissions; Chord's key screen only offers those under **Full access**),
+`CHORD_WORKSPACE_ID`, `CHORD_TEAMMATE_ID`. Then:
+
 ```bash
-export CHORD_BASE_URL="https://api.chordhq.xyz"
-export CHORD_API_KEY="..."            # workspace API key
-export WS="..."                       # workspace id
-export TEAMMATE="..."                 # teammate id
-export SERVER_URL="https://station-abc.vercel.app/mcp"
-export MCP_AUTH_TOKEN="..."           # same value as on the server
-
-# 1. Register the server; Chord sends the customer's WhatsApp number as a header
-curl -sS -X POST "$CHORD_BASE_URL/v1/workspaces/$WS/mcp-servers" \
-  -H "Authorization: Bearer $CHORD_API_KEY" -H "Content-Type: application/json" \
-  -d "{
-    \"name\": \"Station ABC fuel\",
-    \"url\": \"$SERVER_URL\",
-    \"transport\": \"streamable_http\",
-    \"auth_type\": \"bearer\",
-    \"auth_token\": \"$MCP_AUTH_TOKEN\",
-    \"headers\": { \"X-Customer-Phone\": \"{{chord.sender_id}}\" }
-  }"
-# → note the returned id (mcp-...)
-export MCP_ID="mcp-..."
-
-# 2. Health and tool discovery (check "status": "ok" in the body, not just HTTP 200)
-curl -sS -X POST "$CHORD_BASE_URL/v1/workspaces/$WS/mcp-servers/$MCP_ID/health" -H "Authorization: Bearer $CHORD_API_KEY"
-curl -sS -X POST "$CHORD_BASE_URL/v1/workspaces/$WS/mcp-servers/$MCP_ID/tools"  -H "Authorization: Bearer $CHORD_API_KEY"
-
-# 3. Give the tools to the teammate
-curl -sS -X PUT "$CHORD_BASE_URL/v1/teammates/$TEAMMATE/mcp-servers" \
-  -H "Authorization: Bearer $CHORD_API_KEY" -H "Content-Type: application/json" \
-  -d "{\"mcp_server_ids\": [\"$MCP_ID\"]}"
+npm run chord:connect   # register/update the server, bind identity, check health, assign to teammate
+npm run chord:skill     # publish skill/station-abc-fuel-attendant as a new skill version
 ```
 
-If header templating isn't available on your Chord deployment, set `IDENTITY_MODE=argument`
-on the server and register with `argument_bindings` mapping `customer_phone` to
-`{{chord.sender_id}}` instead.
+`chord:connect` registers `https://station-abc-fuel-attendant.vercel.app/mcp` with bearer
+auth and these bindings, so only the order tools need a verified customer:
 
-Then upload the skill (`station-abc-fuel-attendant`), publish it, check the tools show
-**On** under *Teammate settings → Tools*, test in the in-app chat, and run the WhatsApp
-simulator conversation.
+```json
+"argument_bindings": [
+  {"tool": "create_fuel_order", "argument": "customer_id", "value": "{{chord.sender_id}}"},
+  {"tool": "verify_payment",    "argument": "customer_id", "value": "{{chord.sender_id}}"},
+  {"tool": "get_order_status",  "argument": "customer_id", "value": "{{chord.sender_id}}"},
+  {"tool": "cancel_order",      "argument": "customer_id", "value": "{{chord.sender_id}}"}
+]
+```
+
+Don't use a templated header such as `X-Customer-Id: {{chord.sender_id}}` instead: Chord
+fills headers on every tool call, so in a chat without a verified sender (the builder
+console) it blocks **all** tools, prices included.
+
+**Where orders work:** on real channels (WhatsApp, the WhatsApp simulator) Chord verifies
+the sender. The builder console has no sender, so there the agent can show prices and
+quotes but explains that ordering happens on WhatsApp. To script a full test through the
+API, use a key with the privileged *Trusted context* permission.
 
 ## Attendant API
 

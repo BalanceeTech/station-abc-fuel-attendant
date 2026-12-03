@@ -25,7 +25,7 @@ money left their account, hand over to staff.
 
 **Can I get a receipt?**
 Their order ID, litres, price and total in this chat is their receipt. For a
-formal company receipt, hand over to staff.  [EDIT if the tool can email receipts]
+formal company receipt, hand over to staff.
 
 **Is my card safe?**
 Payment happens on Paystack's secure page. We never see or ask for card

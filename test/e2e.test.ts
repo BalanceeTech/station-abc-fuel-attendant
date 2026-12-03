@@ -43,7 +43,6 @@ async function setup() {
     ORDERS_FILE: join(mkdtempSync(join(tmpdir(), "station-abc-")), "orders.json"),
     MCP_AUTH_TOKEN: MCP_TOKEN,
     ATTENDANT_TOKEN: ATT_TOKEN,
-    IDENTITY_MODE: "header",
   });
   const cfg = loadConfig();
   return { cfg, ...(await createApp(cfg, { db, now: () => clock })) };
@@ -91,14 +90,54 @@ describe(`MCP surface [store=${STORE}]`, () => {
     assert.equal(res.status, 401);
   });
 
-  test("exposes the six tools, with no phone argument in header mode", async () => {
+  test("exposes the six tools; only the four order tools take a (Chord-bound) customer_id", async () => {
     const c = await client(CUSTOMER);
     const { tools } = await c.listTools();
     assert.deepEqual(
       tools.map((t) => t.name).sort(),
       ["cancel_order", "create_fuel_order", "get_order_status", "get_station_status", "quote_fuel", "verify_payment"],
     );
-    for (const t of tools) assert.ok(!("customer_phone" in (t.inputSchema.properties ?? {})), t.name);
+    const withId = tools.filter((t) => "customer_id" in (t.inputSchema.properties ?? {})).map((t) => t.name).sort();
+    assert.deepEqual(withId, ["cancel_order", "create_fuel_order", "get_order_status", "verify_payment"]);
+    await c.close();
+  });
+
+  test("prices and quotes work with no customer identity at all (builder console)", async () => {
+    const c = await client(undefined);
+    assert.equal((await call(c, "get_station_status")).isError, false);
+    assert.equal((await call(c, "quote_fuel", { product: "petrol", pump_number: 1, amount_naira: 5000 })).body.litres, 4.76);
+    await c.close();
+  });
+
+  test("customer_id argument (Chord argument_bindings) identifies the customer", async () => {
+    const c = await client(undefined);
+    const o = await call(c, "create_fuel_order", { customer_id: "+234 802 000 0001", product: "PMS", pump_number: 1, amount_naira: 2500 });
+    assert.equal(o.isError, false);
+    // Same person written differently → same orders.
+    const s = await call(c, "get_order_status", { customer_id: "08020000001" });
+    assert.equal(s.body.orders[0].order_id, o.body.order_id);
+    // Someone else's id can't see it.
+    assert.equal((await call(c, "get_order_status", { customer_id: "2348020000002" })).body.orders.length, 0);
+    await c.close();
+  });
+
+  test("a header identity wins over any argument (no spoofing via arguments)", async () => {
+    const c = await client(CUSTOMER);
+    const o = await call(c, "create_fuel_order", { customer_id: OTHER, product: "PMS", pump_number: 2, amount_naira: 2600 });
+    const mine = await call(c, "get_order_status", { order_id: o.body.order_id });
+    assert.equal(mine.body.orders[0].order_id, o.body.order_id);
+    const other = await client(OTHER);
+    assert.equal((await call(other, "get_order_status", { order_id: o.body.order_id })).body.error, "ORDER_NOT_FOUND");
+    await Promise.all([c.close(), other.close()]);
+  });
+
+  test("non-phone customer ids (e.g. Chord Connect pseudonyms) are kept as-is", async () => {
+    const c = await client(undefined);
+    const a = await call(c, "create_fuel_order", { customer_id: "cc_9f2e:user-77", product: "PMS", pump_number: 3, amount_naira: 2700 });
+    assert.equal(a.isError, false);
+    // A different pseudonym with the same digits must NOT see it.
+    assert.equal((await call(c, "get_order_status", { customer_id: "cc_9f2e:user-7-7" })).body.orders.length, 0);
+    assert.equal((await call(c, "get_order_status", { customer_id: "cc_9f2e:user-77" })).body.orders[0].order_id, a.body.order_id);
     await c.close();
   });
 
@@ -214,7 +253,8 @@ describe("order → pay → verify → dispense", () => {
     code = r.body.dispense_code;
     assert.equal((await call(c, "verify_payment", { order_id: orderId })).body.dispense_code, code);
 
-    const s = await call(c, "get_order_status");
+    // (The test clock is frozen, so look the order up by id rather than relying on "most recent".)
+    const s = await call(c, "get_order_status", { order_id: orderId });
     assert.equal(s.body.orders[0].dispense_code, code);
     assert.equal((await call(c, "cancel_order", { order_id: orderId })).body.error, "CANNOT_CANCEL");
     await c.close();

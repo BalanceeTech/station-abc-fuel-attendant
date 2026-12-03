@@ -32,11 +32,6 @@ export function loadConfig() {
     if (!paystackKey.startsWith("sk_test_")) throw new Error("Only Paystack TEST keys (sk_test_...) are allowed");
   }
 
-  const identityMode = env("IDENTITY_MODE", "header");
-  if (identityMode !== "header" && identityMode !== "argument") {
-    throw new Error("IDENTITY_MODE must be 'header' or 'argument'");
-  }
-
   const databaseUrl = env("DATABASE_URL");
   // Default: Postgres (Neon) when a DATABASE_URL is present, otherwise the local JSON file.
   const storeKind = env("STORE", databaseUrl ? "postgres" : "file");
@@ -53,8 +48,8 @@ export function loadConfig() {
     ).replace(/\/$/, ""),
     mcpAuthToken: env("MCP_AUTH_TOKEN"),
     attendantToken: env("ATTENDANT_TOKEN"),
-    identityMode: identityMode as "header" | "argument",
-    identityHeader: env("IDENTITY_HEADER", "x-customer-phone")!.toLowerCase(),
+    // Optional: a header carrying the customer id (argument binding is the recommended route).
+    identityHeader: env("IDENTITY_HEADER", "x-customer-id")!.toLowerCase(),
     paystackKey,
     mockPaystack,
     customerEmailDomain: env("CUSTOMER_EMAIL_DOMAIN", "customers.station-abc.example.com")!,

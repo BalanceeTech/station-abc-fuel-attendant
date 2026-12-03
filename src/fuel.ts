@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { StationConfig } from "./config.js";
 import type { PaymentGateway } from "./paystack.js";
 import type { Order, Pump, Store } from "./store/types.js";
@@ -35,6 +35,21 @@ export function normalizePhone(raw: string): string {
   let d = raw.replace(/\D/g, "");
   if (d.startsWith("0") && d.length === 11) d = `234${d.slice(1)}`;
   return d;
+}
+
+/**
+ * The customer key Chord gives us ({{chord.sender_id}}). On WhatsApp it's a phone number, so
+ * "+234 801…", "0801…" and "234801…" are the same person. Other routes (e.g. Chord Connect apps
+ * such as the WhatsApp simulator) send an opaque id, which is kept exactly as given.
+ */
+export function normalizeCustomerId(raw: string | undefined): string | undefined {
+  const v = raw?.trim();
+  if (!v) return undefined;
+  if (/^[+\d\s\-().]+$/.test(v)) {
+    const p = normalizePhone(v);
+    return p.length >= 7 ? p : undefined;
+  }
+  return /^[\w.:@|+=\-]{3,128}$/.test(v) ? v : undefined;
 }
 
 const ID_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -237,8 +252,8 @@ export class FuelService {
     let paymentUrl: string;
     try {
       const init = await this.gateway.initialize({
-        // Paystack needs an email; WhatsApp gives us none, so derive a stable one from the phone.
-        email: `wa${phone}@${this.opts.customerEmailDomain}`,
+        // Paystack needs an email; WhatsApp gives us none, so derive a stable one from the customer id.
+        email: `wa${/^\d+$/.test(phone) ? phone : createHash("sha256").update(phone).digest("hex").slice(0, 20)}@${this.opts.customerEmailDomain}`,
         amountKobo: quote.total_kobo,
         reference,
         callbackUrl: this.opts.callbackUrl,

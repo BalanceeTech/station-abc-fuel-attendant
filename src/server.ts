@@ -45,8 +45,8 @@ try {
 export default app;
 
 if (cfg && !process.env.VERCEL && process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { port, store, mockPaystack, identityMode } = cfg;
+  const { port, store, mockPaystack } = cfg;
   app.listen(port, () => {
-    console.log(`Station ABC MCP server on :${port} (store=${store}, paystack=${mockPaystack ? "MOCK" : "test"}, identity=${identityMode})`);
+    console.log(`Station ABC MCP server on :${port} (store=${store}, paystack=${mockPaystack ? "MOCK" : "test"})`);
   });
 }

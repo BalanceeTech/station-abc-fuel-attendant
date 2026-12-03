@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { normalizePhone, type FuelService, type Result } from "./fuel.js";
+import { normalizeCustomerId, type FuelService, type Result } from "./fuel.js";
 
 function toToolResult(r: Result<unknown>): CallToolResult {
   if (r.ok) return { content: [{ type: "text", text: JSON.stringify(r.data, null, 2) }] };
@@ -18,7 +18,8 @@ const identityMissing: CallToolResult = {
       type: "text",
       text: JSON.stringify({
         error: "CUSTOMER_IDENTITY_MISSING",
-        message: "The customer's phone number was not supplied by the platform. This is a configuration problem; hand over to staff.",
+        message:
+          "This conversation has no verified customer, so orders can't be created or looked up here. On WhatsApp this works automatically; in a test console, explain that ordering works on the station's WhatsApp line.",
       }),
     },
   ],
@@ -42,25 +43,26 @@ const orderId = z.string().describe('Order ID, e.g. "ABC-7K2QX".');
 
 /**
  * Builds a fresh MCP server for one HTTP request.
- * `headerPhone` is the customer's WhatsApp number from the request header set by Chord
- * ({{chord.sender_id}}). In "argument" mode it comes from a bound `customer_phone` argument instead.
- * Either way the model never chooses whose orders it touches.
+ *
+ * Whose orders a call touches is never chosen by the model. Chord supplies it, either:
+ *  - as the `customer_id` argument of the four order tools, via Chord `argument_bindings`
+ *    (`{{chord.sender_id}}`). Chord removes a bound argument from the schema the model sees and
+ *    drops anything the model sends for it. This is the recommended setup: the read-only tools
+ *    (prices, quotes) don't need a verified customer, so they also work in the builder console.
+ *  - or as a request header (`headerCustomer`), which takes precedence when present.
  */
-export function buildMcpServer(svc: FuelService, mode: "header" | "argument", headerPhone?: string) {
-  const server = new McpServer({ name: "station-abc-fuel", version: "1.0.0" });
+export function buildMcpServer(svc: FuelService, headerCustomer?: string) {
+  const server = new McpServer({ name: "station-abc-fuel", version: "1.1.0" });
 
-  // In "argument" mode Chord's argument_bindings fills customer_phone; in "header" mode the
-  // argument doesn't exist at all, so the model has nothing to (mis)fill.
-  const identity: Record<string, z.ZodOptional<z.ZodString>> =
-    mode === "argument"
-      ? { customer_phone: z.string().optional().describe("Set automatically by the platform. Never fill this in.") }
-      : {};
-
-  const phoneFrom = (args: object) => {
-    const raw = mode === "argument" ? (args as { customer_phone?: string }).customer_phone : headerPhone;
-    const p = raw ? normalizePhone(raw) : "";
-    return p.length >= 7 ? p : undefined;
+  const identity = {
+    customer_id: z
+      .string()
+      .optional()
+      .describe("Set automatically by the platform from the verified conversation. Never fill this in."),
   };
+
+  const customerFrom = (args: { customer_id?: string }) =>
+    normalizeCustomerId(headerCustomer) ?? normalizeCustomerId(args.customer_id);
 
   server.registerTool(
     "get_station_status",
@@ -102,7 +104,7 @@ export function buildMcpServer(svc: FuelService, mode: "header" | "argument", he
       },
     },
     async (args) => {
-      const phone = phoneFrom(args);
+      const phone = customerFrom(args);
       if (!phone) return identityMissing;
       return toToolResult(await svc.createOrder(phone, args));
     },
@@ -117,7 +119,7 @@ export function buildMcpServer(svc: FuelService, mode: "header" | "argument", he
       inputSchema: { ...identity, order_id: orderId },
     },
     async (args) => {
-      const phone = phoneFrom(args);
+      const phone = customerFrom(args);
       if (!phone) return identityMissing;
       return toToolResult(await svc.verifyPayment(phone, args.order_id));
     },
@@ -133,7 +135,7 @@ export function buildMcpServer(svc: FuelService, mode: "header" | "argument", he
       annotations: { readOnlyHint: true },
     },
     async (args) => {
-      const phone = phoneFrom(args);
+      const phone = customerFrom(args);
       if (!phone) return identityMissing;
       return toToolResult(await svc.orderStatus(phone, args.order_id));
     },
@@ -149,7 +151,7 @@ export function buildMcpServer(svc: FuelService, mode: "header" | "argument", he
       annotations: { destructiveHint: true },
     },
     async (args) => {
-      const phone = phoneFrom(args);
+      const phone = customerFrom(args);
       if (!phone) return identityMissing;
       return toToolResult(await svc.cancelOrder(phone, args.order_id));
     },

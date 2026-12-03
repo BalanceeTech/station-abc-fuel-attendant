@@ -72,8 +72,9 @@ export async function createApp(
     : (_req: Request, _res: Response, next: NextFunction) => next();
 
   app.post("/mcp", mcpAuth, async (req, res) => {
-    const headerPhone = req.headers[cfg.identityHeader];
-    const server = buildMcpServer(svc, cfg.identityMode, Array.isArray(headerPhone) ? headerPhone[0] : headerPhone);
+    // Legacy deployments sent X-Customer-Phone; accept it too.
+    const h = req.headers[cfg.identityHeader] ?? req.headers["x-customer-phone"];
+    const server = buildMcpServer(svc, Array.isArray(h) ? h[0] : h);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => {
       void transport.close();

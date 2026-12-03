@@ -1,14 +1,12 @@
 # About Station ABC
 
-> Lines marked [EDIT] are placeholders. Replace them with the real station's details.
-
 ## Who we are
-- *Name:* Station ABC  [EDIT: full trading name]
-- *Address:* 24 Admiralty Way, Lekki Phase 1, Lagos  [EDIT]
-- *Landmark:* Opposite the Lekki Phase 1 roundabout  [EDIT]
-- *Opening hours:* Open 24 hours, every day  [EDIT]
+- *Name:* Station ABC
+- *Address:* 24 Admiralty Way, Lekki Phase 1, Lagos
+- *Landmark:* Opposite the Lekki Phase 1 roundabout
+- *Opening hours:* Open 24 hours, every day
   `get_station_status` is the source of truth for whether we are open right now.
-- *Forecourt:* 6 pumps  [EDIT]
+- *Forecourt:* 6 pumps
 
 ## Products we sell
 | Product | Also called | Notes |
@@ -16,7 +14,7 @@
 | Petrol | PMS, premium motor spirit, "fuel" | Cars, bikes, small generators |
 | Diesel | AGO, automotive gas oil | Trucks, buses, big generators |
 
-[EDIT: add Kerosene (DPK) or Gas (LPG) only if the station sells them and the tool returns them.]
+We don't sell kerosene (DPK) or gas (LPG).
 
 **Prices are not listed here on purpose.** Pump prices change, sometimes more
 than once a day. Always quote from `get_station_status`.
@@ -45,5 +43,5 @@ it `open: false`. Never send a customer to a closed pump.
   fleet drivers and anyone claiming fuel expenses.
 
 ## Contacts
-- On-site supervisor (for handover): reached through this WhatsApp chat
-- Station phone: 0800-000-0000  [EDIT]
+- Station staff and the on-site supervisor are reached through this WhatsApp chat
+  (hand over). There is no separate phone line to give customers.
