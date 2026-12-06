@@ -229,10 +229,10 @@ API, use a key with the privileged *Trusted context* permission.
 
 ```bash
 # What's on this code?
-curl -H "Authorization: Bearer $ATTENDANT_TOKEN" https://station-abc.vercel.app/attendant/codes/482913
+curl -H "Authorization: Bearer $ATTENDANT_TOKEN" https://station-abc-fuel-attendant.vercel.app/attendant/codes/482913
 # Dispense at pump 3 (must sell the same product); marks the code used
 curl -X POST -H "Authorization: Bearer $ATTENDANT_TOKEN" -H "Content-Type: application/json" \
-  -d '{"pump":3}' https://station-abc.vercel.app/attendant/codes/482913/redeem
+  -d '{"pump":3}' https://station-abc-fuel-attendant.vercel.app/attendant/codes/482913/redeem
 ```
 
 ## Layout
@@ -248,3 +248,12 @@ scripts/migrate.ts   create tables and seed products/pumps (npm run db:migrate)
 src/station.json     station name, hours, limits, seed prices and pumps
 test/e2e.test.ts     full flow + edge cases over real HTTP, run on both stores
 ```
+
+## How I used AI tools
+
+I built this with Claude Code as a pair programmer. I chose the business, the flow,
+the stack (Neon over Sheets, Vercel, Paystack test mode) and the rules the agent must
+follow, and I tested every step in Chord and the WhatsApp simulator myself. Claude Code
+wrote most of the TypeScript, tests and skill text to that brief, read Chord's API docs
+to find the identity-binding fix, and ran the live checks against Vercel, Neon and Chord.
+The agent itself is built and run on Chord.
