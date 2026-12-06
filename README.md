@@ -7,12 +7,52 @@ one-time **dispense code** that the pump attendant redeems.
 
 ```
 WhatsApp ─► Chord teammate (skill: station-abc-fuel-attendant)
-                 │  MCP over HTTPS · Bearer MCP_AUTH_TOKEN · X-Customer-Phone: {{chord.sender_id}}
+                 │  MCP over HTTPS · Bearer MCP_AUTH_TOKEN
+                 │  order tools: customer_id ← {{chord.sender_id}} (bound by Chord, hidden from the model)
                  ▼
           this server ── /mcp ──► 6 tools ──► Paystack test API
                  │                      └───► Neon Postgres (products · pumps · orders)
                  └── /attendant/codes/:code[/redeem]  ◄── pump attendant
 ```
+
+Live: `https://station-abc-fuel-attendant.vercel.app` (`/health`), MCP endpoint `/mcp`.
+
+## The problem
+
+At a busy Lagos filling station the slow part isn't the pump, it's paying: cashier
+queues, "POS network is down", no change for cash, and arguments over how many litres
+₦10,000 bought. Station ABC's digital attendant lets a driver prepay on WhatsApp
+before reaching the pump. The agent shows today's price, takes product, pump and
+amount, sends a Paystack link, confirms the payment with Paystack itself, and issues a
+6-digit dispense code. The attendant enters the code and dispenses exactly the litres
+paid for. The agent does one job end to end: **turn a WhatsApp message into fuel that
+has been paid for**.
+
+## Run the demo conversation (WhatsApp simulator)
+
+Message the **Station ABC Fuel Attendant** teammate in Chord's WhatsApp simulator:
+
+| You send | What should happen |
+|---|---|
+| `Good evening` | Greeting, today's price per litre for petrol and diesel, how it works, "which product?" (`get_station_status`) |
+| `Petrol` | Asks which pump (only open petrol pumps; pump 4 is closed) |
+| `Pump 2` | Asks how much (naira or litres) |
+| `10k` | Quote: 9.52 L × ₦1,050 = *₦10,000*, asks to confirm (`quote_fuel`) |
+| `Yes` | Order ID + Paystack test link, price locked until it expires (`create_fuel_order`) |
+| `paid` *(before paying)* | "Not reflected yet", no code (`verify_payment` → `NOT_PAID_YET`) |
+| Pay on the link | Paystack test card `4084 0840 8408 4081`, any future expiry, CVV `408`, PIN `0000`, OTP `123456` |
+| `paid` | Dispense code in bold, pump, litres, "check the pump starts at 0.00" (`verify_payment` → `PAID`) |
+| `What was my code again?` | Resends it (`get_order_status`) |
+
+Other paths worth trying: `Pump 4` (closed, offers open pumps), `₦500,000` (over the
+limit), `change it to pump 3` after the link (cancels and re-quotes), `I paid but no code`
+(retries, then hands over to staff), `there's a fuel leak` (safety first, then hand over).
+
+The real action is visible outside the chat: the order row in Neon moves
+`pending_payment → paid` with its code, the transaction shows in the Paystack test
+dashboard, and the attendant API can look up and redeem the code (see *Attendant API*).
+In Chord's builder console (no verified sender) the agent shows prices and quotes but
+says ordering happens on WhatsApp; that's deliberate (see *Design choices*).
 
 ## What's in this repo
 
